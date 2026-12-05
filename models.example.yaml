@@ -103,6 +103,7 @@ names:
 #         thinking: true             # csak felirat a dwyt-nek; kikapcsolni a names: thinking: false-szal lehet
 #         chat-template-kwargs: '{"preserve_thinking": true, "reasoning_effort": "medium"}'
 #         thinking_budget: 16384      # vLLM: ennyi gondolkodó token után a modellnek válaszolnia kell (hurok ellen)
+#         # foreign_scripts: block    # vLLM: a válaszban nem lehet cirill, arab, kínai… betű (JSON-kéréssel nem fér meg)
 #         # description: "Kódolás, 262K kontextus"
 
 litellm:

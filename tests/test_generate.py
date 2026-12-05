@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 import yaml
@@ -275,3 +276,28 @@ def test_container_model_thinking_budget_rides_in_extra_body(tmp_path):
     assert fast["thinking_token_budget"] == 16384 and fast["chat_template_kwargs"]["enable_thinking"] is False
     with pytest.raises(ConfigError, match="thinking_budget"):
         load(write_config(tmp_path, text.replace("thinking_budget: 16384", "thinking_budget: 0")))
+
+
+def test_container_model_foreign_scripts_block_rides_in_extra_body(tmp_path):
+    text = (BASE + VLLM).replace("        thinking: true\n", "        thinking: true\n        foreign_scripts: block\n", 1)
+    text = text.replace("names:\n", "names:\n  - {name: kod-gyors, model: Qwen-FP8, thinking: false}\n", 1)
+    cfg = load(write_config(tmp_path, text))
+    by_name = {e["model_name"]: e for e in generate.litellm(cfg)["model_list"]}
+    body = by_name["Qwen-FP8"]["litellm_params"]["extra_body"]
+    assert body["structured_outputs"] == {"regex": generate.FOREIGN_SCRIPTS_REGEX}
+    assert body["chat_template_kwargs"]["reasoning_effort"] == "medium"
+    fast = by_name["kod-gyors"]["litellm_params"]["extra_body"]  # a stable name keeps it next to its thinking switch
+    assert fast["structured_outputs"] == body["structured_outputs"] and fast["chat_template_kwargs"]["enable_thinking"] is False
+    # the written litellm.yaml gives the same regex back
+    written = yaml.safe_load(generate.outputs(cfg)["litellm.yaml"])
+    assert {e["model_name"]: e for e in written["model_list"]}["Qwen-FP8"]["litellm_params"]["extra_body"][
+        "structured_outputs"]["regex"] == generate.FOREIGN_SCRIPTS_REGEX
+    # Hungarian text, code and symbols pass; Cyrillic look-alikes, CJK, Arabic, Hangul, full-width forms do not
+    rx = re.compile(generate.FOREIGN_SCRIPTS_REGEX)
+    assert rx.fullmatch("Árvíztűrő tükörfúrógép – „idézet” … → ≤ λ π µ ✓ 🙂 ┌─┐ def f(x): return {'a': 1}\n")
+    for bad in ("kategoriа", "早上好", "、", "صباحًا", "한", "שלום", "สวัสดี", "नमस्ते", "！"):
+        assert not rx.fullmatch(bad), bad
+    plain = {e["model_name"]: e for e in generate.litellm(load(write_config(tmp_path, BASE + VLLM)))["model_list"]}
+    assert "structured_outputs" not in plain["Qwen-FP8"]["litellm_params"]["extra_body"]   # default: allow
+    with pytest.raises(ConfigError, match="foreign_scripts"):
+        load(write_config(tmp_path, text.replace("foreign_scripts: block", "foreign_scripts: latin")))

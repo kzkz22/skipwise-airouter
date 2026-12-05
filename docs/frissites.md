@@ -69,6 +69,30 @@ hurokba került modell a teljes kontextusig (több százezer tokenig) is gondolk
 
 Frissítés után `dwyt-airouter generate` és `systemctl restart dwyt-litellm`.
 
+## Idegen írások tiltása a válaszban (0.6.2)
+
+Egy konténer-modellnél a `foreign_scripts: block` beállítással a válaszban nem lehet cirill, héber, arab, indiai,
+thai, koreai, kínai vagy japán betű, sem teljes szélességű írásjel. A LiteLLM minden kéréshez egy szabályt küld
+(a vLLM `structured_outputs` regexe), és a vLLM a szabálynak nem megfelelő tokeneket ki sem választja. A latin
+betűk minden ékezettel, a görög betűk, az írásjelek, a nyilak, a matematikai jelek és az emodzsik maradnak. A
+gondolkodásra nem vonatkozik, csak a válaszra, és nem lassít.
+
+Akkor kell, ha egy modell magyar szövegbe idegen írású szavakat kever (a Qwen4-35B-A3B tíz magyar válaszból
+hatban írt kínai szót; a szűréssel egyet sem, a helyükre többnyire angol szó került). A Qwen3.8-27B és a
+Qwen3.6-35B-A3B szűrés nélkül sem kevert, nekik nem kell.
+
+```yaml
+    models:
+      - name: Qwen4-35B-A3B-FP8
+        foreign_scripts: block
+```
+
+Korlát: a vLLM egy kérésben egyetlen kötött kimenetet fogad el, így egy JSON-kérés (`response_format`) ezen a
+néven 400-as hibát kap. A Skipwise futtató (0.29.1-től) erre JSON-mód nélkül kérdez újra. Más kliens, amely
+JSON-módot kér, ezen a néven nem használható. A Strata a beállítást nem ismeri, figyelmen kívül hagyja.
+
+Frissítés után `dwyt-airouter generate` és `systemctl restart dwyt-litellm`.
+
 ## Whisper a processzoron (0.6)
 
 Ha a GPU-t állandóan egy nagy LLM foglalja (például vLLM két kártyán), a Whisper-worker futhat a
